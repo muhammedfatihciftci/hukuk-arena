@@ -1,0 +1,53 @@
+name: PDF Engine 7 targeted retry
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/pdf7-retry.yml"]
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "Completed PDF7 baseline key"
+        type: string
+        default: "49151565079-1"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: pdf7-retry-${{ inputs.baseline || '49151565079-1' }}
+  cancel-in-progress: false
+jobs:
+  retry:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      OMP_THREAD_LIMIT: "1"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned readers and test parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pdf7-venv"
+          "$RUNNER_TEMP/pdf7-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: PyMuPDF==1.26.7 pdfplumber==0.11.9 pypdfium2==5.8.0 tesserocr==2.13.0 numpy==2.3.5 Pillow==13.0.0
+          "$RUNNER_TEMP/pdf7-venv/bin/python" ocr/test_engine7.py
+      - name: Fetch and verify Turkish model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ocr6-model"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/tur.traineddata -o "$RUNNER_TEMP/ocr6-model/tur.traineddata"
+          echo "e0c3338dc17503dc7d335a507c9ae01b2b46cfd07561171e1e1ac55d85e8e438  $RUNNER_TEMP/ocr6-model/tur.traineddata" | sha256sum -c -
+      - name: Re-read missing questions without publishing
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+          BASELINE: ${{ inputs.baseline || '49151565079-1' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OCR6_MODEL_DIR="$RUNNER_TEMP/ocr6-model"
+          "$RUNNER_TEMP/pdf7-venv/bin/python" ocr/retry7.py --baseline "$BASELINE"
