@@ -1,0 +1,61 @@
+name: PDF Engine 7.3 targeted region audit
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/pdf73.yml"]
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "Audit all missing questions and answer conflicts, or one book"
+        type: choice
+        options: [all, anayasa, borclar, ceza-genel, ceza-ozel-cmk, icra, idare, is, iyuk, medeni, medeni-usul, milletlerarasi, ticaret, vergi]
+        default: all
+permissions:
+  contents: read
+concurrency:
+  group: pdf73-${{ inputs.scope || 'all' }}
+  cancel-in-progress: false
+jobs:
+  regions:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        book: ${{ (github.event_name == 'push' || inputs.scope == 'all') && fromJSON('["anayasa","borclar","ceza-genel","ceza-ozel-cmk","icra","idare","is","iyuk","medeni","medeni-usul","milletlerarasi","ticaret","vergi"]') || fromJSON(format('["{0}"]',inputs.scope)) }}
+    env:
+      OMP_THREAD_LIMIT: "1"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned readers and test source segmentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pdf73-venv"
+          "$RUNNER_TEMP/pdf73-venv/bin/python" -m pip install --disable-pip-version-check paddlepaddle==3.2.2 paddleocr==3.3.2 PyMuPDF==1.26.7 pdfplumber==0.11.9 pypdfium2==5.8.0 tesserocr==2.13.0 Pillow==13.0.0
+          "$RUNNER_TEMP/pdf73-venv/bin/python" ocr/test_engine7.py
+          "$RUNNER_TEMP/pdf73-venv/bin/python" ocr/test_region73.py
+      - name: Fetch and verify Turkish Tesseract model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ocr6-model"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/tur.traineddata -o "$RUNNER_TEMP/ocr6-model/tur.traineddata"
+          echo "e0c3338dc17503dc7d335a507c9ae01b2b46cfd07561171e1e1ac55d85e8e438  $RUNNER_TEMP/ocr6-model/tur.traineddata" | sha256sum -c -
+      - name: Read isolated source regions using independent local engines
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+          BOOK: ${{ matrix.book }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OCR6_MODEL_DIR="$RUNNER_TEMP/ocr6-model"
+          "$RUNNER_TEMP/pdf73-venv/bin/python" ocr/region73.py --baseline "49153242846-1-$BOOK"
