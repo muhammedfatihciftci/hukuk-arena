@@ -104,12 +104,39 @@ async function loadUsers(){
 }
 
 let qualityOffset=0,qualityRequest=0,qualityRows=[];
+let p8offset=0,p8seq=0;
+const p8groups=['Tüm gruplar','Doğrulanmış','Biçim incelemesi','Metin veya motor kontrolü','Hukuk veya bildirim kontrolü','Kaynak eşleştirme','Eksik okuma','Kapsam dışı veya iptal'];
+async function loadPDF8(){
+ const seq=++p8seq;
+ $('p8message').textContent='Son kayıtlar okunuyor…';
+ try{
+ const d=await rpc('admin_ha',{op:'pdf8',offset:p8offset,stage:$('p8stage').value,category:$('p8category').value,qid:$('p8id').value});
+ if(seq!==p8seq||!$('pdf8'))return;
+ const s=d.stats;
+ $('p8progress').value=s.ready;
+ $('p8message').textContent=s.ready+' / 4.002 hazır ve aktif · Bankanın %'+(100*s.ready/4446).toLocaleString('tr-TR',{maximumFractionDigits:2})+' kadarı. Aday metinler doğrulama bekler. Bakım sırasında oyuncu erişimi kapalıdır.';
+ $('p8stats').innerHTML=Object.entries({'Toplam':s.total,'Okuma adayı':s.readable,'Kalite kontrolü geçen':s.verified,'Aktif işareti':s.active,'Karantina':s.held,'İnceleme':s.errors,'Kapsam dışı':s.excluded,'Biçim taslağı':s.formatted,'Yeni okuma adayı':s.recovered}).map(([k,v])=>'<div>'+k+'<b>'+v+'</b></div>').join('');
+ $('p8time').textContent='Özet 15 dakikada bir güncellenir. Son kayıt · '+legislationDate(s.updated)+' · 7.3 bölge taraması '+s.region+'/588 · 8.0 deneme kaydı '+s.attempted;
+ $('p8time').insertAdjacentHTML('beforeend',' · <a href="https://github.com/muhammedfatihciftci/hukuk-arena/actions" target="_blank" rel="noopener noreferrer">Çalışan görevler</a>');
+ if($('p8category').options.length===1)for(const t of d.subjects)$('p8category').add(new Option(t.category,t.category));
+ $('p8subjects').innerHTML=d.subjects.map(t=>'<tr>'+[t.category,t.n,t.readable,t.verified,t.ready,t.held,t.errors].map(v=>'<td>'+esc(String(v))+'</td>').join('')+'</tr>').join('');
+ $('p8prev').disabled=!p8offset;$('p8next').disabled=p8offset+8>=d.total;
+ $('p8range').textContent=(d.total?p8offset+1:0)+'–'+Math.min(p8offset+8,d.total)+' / '+d.total;
+ $('p8list').innerHTML=d.rows.map(t=>'<article><b>#'+t.id+' · '+esc(p8groups[t.stage])+'</b><small>'+esc([t.category,(t.book==='ceza-ozel-cmk'?'cezaozel-cmk':t.book)+'.pdf','Sayfa '+t.page,'Soru '+t.num,t.decision,t.region_state,t.reason].filter(Boolean).join(' · '))+'</small>'+(t.critical&&t.proposal?'<p>Kritik ifade veya noktalama farkı var.</p>':'')+'<div class="pair"><div><b>Mevcut</b>'+haCard(t.current)+'</div><div><b>Kaynak adayı</b>'+(haCard(t.proposal)||'<p>Güvenilir ayrıştırma yok.</p>')+'</div></div><details><summary>Başlangıç kaydı ve alternatif okuma</summary>'+haCard(t.old)+(t.paddle?'<b>PaddleOCR</b>'+haCard(t.paddle):'')+'</details></article>').join('');
+ }catch(e){if(seq===p8seq&&$('p8message'))$('p8message').textContent=e.message}
+}
 function installQualityReview(){
  $('admin-nav').insertAdjacentHTML('beforeend','<a id="nav-quality" href="#quality">Soru Kalite Merkezi</a>');
  $('root').insertAdjacentHTML('beforeend',`<div id="page-quality" hidden>
  <style>#page-quality article{margin:16px 0;padding:16px;border:1px solid #8696ac66;border-radius:12px;overflow-wrap:anywhere}#page-quality .pair,#qualityFilters,#qualityCounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,205px),1fr));gap:12px}#qualityCounts div{padding:10px;background:#8191aa19;border-radius:10px}#page-quality small{display:block}#page-quality details{padding:10px 0}#page-quality input[type=checkbox]{width:auto}#page-quality summary{cursor:pointer}</style>
  <h2>Soru Kalite Merkezi</h2><p>Kaynak ve hukuk kontrolü bekleyen sorularda 40 puan ayrılmıştır. Düşük puan tek başına bir yanlışlık kanıtlamaz.</p>
- <div id="qualityCounts"></div><details><summary>Ders, tür ve kalite dağılımı</summary><div id="qGroups"></div></details>
+ <details id="pdf8"><summary><strong>PDF Engine 8.0 · Çıkmış sorular</strong></summary>
+<style>#pdf8{overflow-wrap:anywhere}#pdf8 progress{width:100%;accent-color:#12816c}#pdf8 select,#pdf8 input{max-width:100%;min-width:0}#pdf8 .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px}#pdf8 .metrics div{padding:12px;background:#8191aa19;border-radius:10px}#pdf8 .metrics b{display:block;font-size:1.3em}#pdf8 table{border-collapse:collapse;width:100%;font-size:.86rem}#pdf8 td,#pdf8 th{padding:8px;text-align:right;border-bottom:1px solid #8191aa40}#pdf8 tr>:first-child{text-align:left}</style>
+<p id="p8message" aria-live="polite"></p><progress id="p8progress" value="0" max="4002" aria-label="4.002 soru hedefi"></progress>
+<div id="p8stats" class="metrics"></div><p id="p8time"></p>
+<details><summary>Derslere göre sonuçlar</summary><div style="overflow:auto"><table><thead><tr><th>Ders</th><th>Toplam</th><th>Aday</th><th>Kontrol</th><th>Hazır ve aktif</th><th>Karantina</th><th>İnceleme</th></tr></thead><tbody id="p8subjects"></tbody></table></div></details>
+<form id="p8filters" class="pair"><select aria-label="İnceleme grubu" id="p8stage"></select><select aria-label="Ders" id="p8category"><option value="">Tüm dersler</option></select><input type="number" id="p8id" min="1" placeholder="Soru ID" aria-label="Soru ID"><button>Filtrele ve yenile</button></form>
+<div class="row"><button id="p8prev">Önceki</button><span id="p8range"></span><button id="p8next">Sonraki</button></div><div id="p8list"></div></details><div id="qualityCounts"></div><details><summary>Ders, tür ve kalite dağılımı</summary><div id="qGroups"></div></details>
  <form id="qualityFilters">${Object.entries({id:'Soru ID',category:'Ders',topic:'Konu',exam_year:'Yıl',source:'Kaynak',issues:'Hata türü',score:'Puan'}).map(([k,v])=>'<label>'+v+'<input name="'+k+'"></label>').join('')}
  <label>Tür<select name="question_type"><option value="">Tümü</option><option value="exam">Çoktan seçmeli</option><option value="true_false">Doğru/Yanlış</option></select></label>
  <label>Kalite<select name="grade"><option value="">Tümü</option><option>Güvenilir</option><option>İnceleme bekliyor</option><option>Şüpheli</option><option>Bozuk</option></select></label>
@@ -118,6 +145,11 @@ function installQualityReview(){
  $('qualityFilters').onsubmit=e=>{e.preventDefault();qualityOffset=0;loadQuality()};
  $('qPrev').onclick=()=>{qualityOffset=Math.max(0,qualityOffset-15);loadQuality()};
  $('qNext').onclick=()=>{qualityOffset+=15;loadQuality()};
+ p8groups.forEach((t,i)=>$('p8stage').add(new Option(t,i?String(i):'')));
+ $('pdf8').ontoggle=()=>{if($('pdf8').open)loadPDF8()};
+ $('p8filters').onsubmit=e=>{e.preventDefault();p8offset=0;loadPDF8()};
+ $('p8prev').onclick=()=>{p8offset=Math.max(0,p8offset-8);loadPDF8()};
+ $('p8next').onclick=()=>{p8offset+=8;loadPDF8()};
  $('qBatch').onclick=async()=>{try{await rpc('admin_ha',{op:'batch',ids:qualityRows.map(x=>x.id)});await loadQuality()}catch(e){say(e.message)}};
  $('qualityList').onclick=async e=>{
  const b=e.target.closest('button[data-op]');if(!b)return;

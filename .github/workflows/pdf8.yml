@@ -15,14 +15,14 @@ concurrency:
   cancel-in-progress: false
 jobs:
   recovery:
-    if: github.ref == 'refs/heads/main' && github.repository == 'muhammedfatihciftci/hukuk-arena' && !github.event.repository.private && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.conclusion == 'success'))
+    if: github.ref == 'refs/heads/main' && github.repository == 'muhammedfatihciftci/hukuk-arena' && !github.event.repository.private && (github.event_name != 'workflow_run' || (github.event.workflow_run.head_repository.full_name == github.repository && contains(fromJSON('["success","failure"]'), github.event.workflow_run.conclusion)))
     runs-on: ubuntu-24.04
     timeout-minutes: 345
     strategy:
       fail-fast: false
-      max-parallel: 3
+      max-parallel: 4
       matrix:
-        book: ${{ github.event_name == 'push' && fromJSON('["anayasa"]') || fromJSON('["anayasa","borclar","ceza-genel","ceza-ozel-cmk","icra","idare","is","iyuk","medeni","medeni-usul","milletlerarasi","ticaret","vergi"]') }}
+        book: ${{ fromJSON('["anayasa","borclar","ceza-genel","ceza-ozel-cmk","icra","idare","is","iyuk","medeni","medeni-usul","milletlerarasi","ticaret","vergi"]') }}
     env:
       OMP_THREAD_LIMIT: "1"
       OMP_NUM_THREADS: "2"
@@ -53,7 +53,7 @@ jobs:
           OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
           OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
           BOOK: ${{ matrix.book }}
-          PILOT: ${{ github.event_name == 'push' && '1' || '0' }}
+          PILOT: '0'
         shell: bash
         run: |
           set -euo pipefail

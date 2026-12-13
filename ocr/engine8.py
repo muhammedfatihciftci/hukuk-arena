@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image, ImageOps, ImageFilter
 from quality import ANS, SOL, OPT, INVALID, EXAM, YEAR, NUM, BONUS
 from batch6 import BOOKS, MODEL, groups, parse_batch
-from vision6 import visual_text, angle
+from vision6 import visual_text, angle, read_page
 from full6 import valid
 
 LEGAL = """değildir olamaz yapılamaz uygulanmaz hariç ancak yalnızca istisna
@@ -124,7 +124,8 @@ def process(r,book,get_page,api,paddle):
             if page!=p:
                 if not last or ANS.search(texts[p]):break
                 im2,a2=get_page(page)
-                until=a2[0][0]-5 if a2 else im2.height
+                if not a2:break
+                until=a2[0][0]-5
                 if until<100:break
                 if page not in images:
                     images[page]=im2.crop((0,0,im2.width,until))
@@ -155,6 +156,30 @@ def process(r,book,get_page,api,paddle):
         others=found[1:]+[r.get('candidate')]+list((r.get('regions') or {}).values())+list((r.get('native_data') or {}).values())
         if any(isinstance(q,dict) and 'choices' in q and compare(found[0],q) for q in others):
             data['reason']='conflict'
+    return data
+
+def fallback(data,r,book,read):
+    # A full-page pass can recover a damaged anchor. It cannot override a
+    # competing reading or an answer rejected as ambiguous in a measured crop.
+    if data['reason'] not in ('no_anchor','no_header','no_text','unparsed','no_options'):
+        return data
+    ref=r['reference']
+    p=ref['source_page']
+    for block,cat,topic in groups(BOOKS[book],{p,p+1}):
+        if block[0]!=p:continue
+        texts={j:read(j) for j in block}
+        if any(INVALID.search(t) or BONUS.search(t) for t in texts.values()):return data
+        good,bad=parse_batch(texts,cat,topic)
+        if any(x['page']==p and x['number']==ref['number'] for x in bad):return data
+        hits=[dict(x,book=book) for x in good if x['source_page']==p and x['number']==ref['number']]
+        if len(hits)!=1 or not valid(hits[0],ref,book):return data
+        c=hits[0]
+        data['fallback_from']=data['reason']
+        data['method']='pdfium-2850-full'
+        data['readings']['visual']=c
+        data['flags']=compare(c,ref)
+        others=[r.get('candidate')]+list((r.get('regions') or {}).values())+list((r.get('native_data') or {}).values())
+        data['reason']='conflict' if data['flags'] or any(isinstance(q,dict) and 'choices' in q and compare(c,q) for q in others) else 'candidate'
     return data
 
 def run():
@@ -189,11 +214,16 @@ def run():
             if not a:
                 a=anchors(tsv_lines(tess_image(tess,enhance(im),3)[1]))
             return im,a
+        @lru_cache(4)
+        def full_page(p):
+            tess.SetPageSegMode(6)
+            tess.ClearAdaptiveClassifier()
+            return read_page(doc,p,tess,force=True)[0]
         count=0
         while rows:
             batch=[]
             for r in rows:
-                batch.append(process(r,book,get_page,tess,paddle))
+                batch.append(fallback(process(r,book,get_page,tess,paddle),r,book,full_page))
                 if len(batch)==2 or r is rows[-1]:
                     api.rpc('v8_save',dict(book=book,sha=sha,rows=batch))
                     count+=len(batch)

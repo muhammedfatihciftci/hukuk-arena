@@ -18,6 +18,12 @@ class Test8(unittest.TestCase):
     def test_two_pages(self):
         q,r=self.read({5:self.text.replace(' B)','\nB)')+'Çözüm: Bu örnek için cevap açık.',6:"Cevap B'dir."})
         self.assertEqual(q['correct'],1)
+    def test_fallback(self):
+        ref=dict(self.ref,source_page=24,stem="Bu soruda hangi seçenek doğrudur?",choices=["Bir","İki","Üç","Dört","Beş"],correct=2,exam_year=2020,exam_name="KPSS")
+        data=dict(reason='no_anchor',readings={})
+        result=fallback(data,dict(reference=ref),'anayasa',lambda p:self.text+"Cevap C'dir." if p==24 else "")
+        self.assertEqual(result['readings']['visual']['correct'],2)
+        self.assertEqual(fallback(dict(reason='invalid'),{},'anayasa',None)['reason'],'invalid')
     def test_terms(self):
         a=dict(stem='I. Bu kural en az 14 gün uygulanmaz.',choices=list('ABCDE'))
         for token,replacement in [('I.','II.'),('14','15'),('gün','yıl'),('az','çok'),('uygulanmaz','uygulanır'),('.',',')]:
