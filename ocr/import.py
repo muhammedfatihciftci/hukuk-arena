@@ -31,7 +31,7 @@ HEADER = re.compile(r"^(?:\d{1,3}\s+)?M[ÜU]ESS[İI]R\s+ADL[İI].*SORU BANKASI|^
 def clean(s):
     s=unicodedata.normalize("NFC",s)
     s=re.sub(r"(?<=\w)-\s*\n\s*(?=\w)","",s)
-    return re.sub(r"[ \t]+"," ",s).strip()
+    return re.sub(r"[ \t\r]+"," ",s).strip()
 
 def page_lines(text):
     return [x.strip() for x in text.splitlines() if x.strip() and not HEADER.search(x.strip()) and not re.fullmatch(r"\d{1,3}",x.strip())]
