@@ -1,0 +1,55 @@
+name: PDF Engine 7.2 independent OCR pilot
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/pdf72.yml"]
+  workflow_dispatch:
+    inputs:
+      baseline:
+        description: "Completed private OCR6 run key"
+        type: string
+        default: "49151565079-1"
+        required: true
+      full:
+        description: "Read all unambiguous questions of this book"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: pdf72-${{ inputs.baseline || '49151565079-1' }}
+  cancel-in-progress: false
+jobs:
+  independent:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned OCR engines and test parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pdf72-venv"
+          "$RUNNER_TEMP/pdf72-venv/bin/python" -m pip install --disable-pip-version-check paddlepaddle==3.2.2 paddleocr==3.3.2 PyMuPDF==1.26.7 pdfplumber==0.11.9 pypdfium2==5.8.0
+          "$RUNNER_TEMP/pdf72-venv/bin/python" ocr/test_engine7.py
+          cd ocr
+          "$RUNNER_TEMP/pdf72-venv/bin/python" -c 'from paddle72 import arrange; assert arrange([[0,0,12,10],[20,0,35,10],[0,20,10,30]],["A","B","C"],[.9,.9,.9])=="A B\nC"'
+      - name: Run local Turkish independent OCR on private source
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+          BASELINE: ${{ inputs.baseline || '49151565079-1' }}
+          FULL: ${{ inputs.full || false }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=(--baseline "$BASELINE")
+          if [[ "$FULL" == "true" ]]; then args+=(--full); fi
+          "$RUNNER_TEMP/pdf72-venv/bin/python" ocr/paddle72.py "${args[@]}"
