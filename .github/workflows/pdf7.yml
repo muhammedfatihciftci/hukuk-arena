@@ -1,0 +1,64 @@
+name: PDF Engine 7 hybrid audit
+on:
+  push:
+    branches: [main]
+    paths: [".github/workflows/pdf7.yml"]
+  workflow_run:
+    workflows: ["OCR 6 full private audit"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      scope:
+        description: "Use completed OCR6 pilot or all completed books"
+        type: choice
+        options: [pilot, full]
+        default: pilot
+        required: true
+      full_prefix:
+        description: "Completed OCR6 full run ID and attempt (for full scope)"
+        type: string
+        default: "49153242846-1"
+permissions:
+  contents: read
+concurrency:
+  group: pdf7-${{ github.event_name == 'workflow_run' && 'full' || inputs.scope || 'pilot' }}
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'workflow_run' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        book: ${{ (github.event_name == 'workflow_run' || inputs.scope == 'full') && fromJSON('["anayasa","borclar","ceza-genel","ceza-ozel-cmk","icra","idare","is","iyuk","medeni","medeni-usul","milletlerarasi","ticaret","vergi"]') || fromJSON('["pilot"]') }}
+    env:
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install native PDF engines and test synthetic PDF
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pdf7-venv"
+          "$RUNNER_TEMP/pdf7-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: PyMuPDF==1.26.7 pdfplumber==0.11.9 pypdfium2==5.8.0
+          "$RUNNER_TEMP/pdf7-venv/bin/python" ocr/test_engine7.py
+      - name: Compare native text with completed OCR6 image results
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+          OCR_BOOK: ${{ matrix.book }}
+          BASE_PREFIX: ${{ github.event_name == 'workflow_run' && format('{0}-{1}', github.event.workflow_run.id, github.event.workflow_run.run_attempt) || inputs.full_prefix || '49153242846-1' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$OCR_BOOK" == "pilot" ]]; then
+            baseline="49151565079-1"
+          else
+            baseline="$BASE_PREFIX-$OCR_BOOK"
+          fi
+          "$RUNNER_TEMP/pdf7-venv/bin/python" ocr/engine7.py --baseline "$baseline"
