@@ -1,0 +1,89 @@
+name: OCR 6 full private audit
+on:
+  workflow_run:
+    workflows: ["OCR 6 private pilot"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      book:
+        description: "Source book to audit"
+        type: choice
+        default: all
+        required: true
+        options: [all, anayasa, borclar, ceza-genel, ceza-ozel-cmk, icra, idare, is, iyuk, medeni, medeni-usul, milletlerarasi, ticaret, vergi]
+      pilot_run_id:
+        description: "Completed OCR 6 pilot run ID"
+        type: string
+        default: "49151565079"
+        required: true
+      pilot_attempt:
+        description: "Pilot run attempt"
+        type: string
+        default: "1"
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: ocr6-full-private-audit
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      eligible: ${{ steps.coverage.outputs.eligible }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Require complete pilot and at least 80 percent comparable coverage
+        id: coverage
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+          PILOT_RUN_ID: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || inputs.pilot_run_id }}
+          PILOT_RUN_ATTEMPT: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.run_attempt || inputs.pilot_attempt }}
+        run: python3 ocr/full6.py --gate
+  audit:
+    needs: gate
+    if: needs.gate.outputs.eligible == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        book: ${{ (github.event_name == 'workflow_run' || inputs.book == 'all') && fromJSON('["anayasa","borclar","ceza-genel","ceza-ozel-cmk","icra","idare","is","iyuk","medeni","medeni-usul","milletlerarasi","ticaret","vergi"]') || fromJSON(format('["{0}"]', inputs.book)) }}
+    env:
+      OMP_THREAD_LIMIT: "1"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install tested OCR dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/ocr6-venv"
+          "$RUNNER_TEMP/ocr6-venv/bin/python" -m pip install --disable-pip-version-check --only-binary=:all: tesserocr==2.13.0 pypdfium2==5.13.0 numpy==2.3.5 Pillow==13.0.0
+          "$RUNNER_TEMP/ocr6-venv/bin/python" ocr/test_batch6.py
+      - name: Fetch and verify Turkish model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ocr6-model"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/tur.traineddata -o "$RUNNER_TEMP/ocr6-model/tur.traineddata"
+          echo "e0c3338dc17503dc7d335a507c9ae01b2b46cfd07561171e1e1ac55d85e8e438  $RUNNER_TEMP/ocr6-model/tur.traineddata" | sha256sum -c -
+      - name: Audit the original private PDF by chapter
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+          OCR_BOOK: ${{ matrix.book }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OCR6_MODEL_DIR="$RUNNER_TEMP/ocr6-model"
+          "$RUNNER_TEMP/ocr6-venv/bin/python" ocr/full6.py
