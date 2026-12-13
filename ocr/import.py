@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Private PDF OCR runner. Never prints PDF text, credentials or answer content."""
 import argparse
+from preflight import parse_v5
 import concurrent.futures
 import hashlib
 import json
@@ -13,11 +14,11 @@ import urllib.request
 import urllib.error
 import unicodedata
 import sys
-from quality import preprocess_page, independent_page, compare_fields, parse_v2, self_test as quality_self_test
+from quality import preprocess_page, independent_page, compare_fields, self_test as quality_self_test
 
 BOOKS = json.loads(Path(__file__).with_name("books.json").read_text(encoding="utf-8"))
 BASE = "https://labzhqsgyothwwxjlapu.supabase.co"
-CONFIG = "https://hakimler-yarisiyor.avmuhammedfatihciftci.workers.dev/config.json"
+CONFIG = "https://hukukarena.fun/config.json"
 YEAR = re.compile(r"^(19\d{2}|20\d{2})\s+")
 EXAM = re.compile(r"KPSS|[Hh][aâ]kim|[Hh]akim|[Yy]arg[ıi]|[Ss][ıi]nav|[Kk]aymakaml[ıi]k|[Ss]ay[ıi][şs]tay|[Rr]aport[öo]r|HMGS|SMMM|M[üu]fetti[şs]",re.I)
 NUMBER = re.compile(r"^\s*(\d{1,3})[.)]\s+")
@@ -30,7 +31,7 @@ HEADER = re.compile(r"^(?:\d{1,3}\s+)?M[ÜU]ESS[İI]R\s+ADL[İI].*SORU BANKASI|^
 def clean(s):
     s=unicodedata.normalize("NFC",s)
     s=re.sub(r"(?<=\w)-\s*\n\s*(?=\w)","",s)
-    return re.sub(r"[ \t\r]+"," ",s).strip()
+    return re.sub(r"[ \t]+"," ",s).strip()
 
 def page_lines(text):
     return [x.strip() for x in text.splitlines() if x.strip() and not HEADER.search(x.strip()) and not re.fullmatch(r"\d{1,3}",x.strip())]
@@ -240,7 +241,7 @@ def audit_run(book,pilot_pages,stage_drafts=False):
             last=info["chapters"][i+1][0]-1 if i+1<len(info["chapters"]) else info["pages"]
             category=chapter[2] if len(chapter)>2 else info["category"]
             for block in split_contiguous({p:t for p,t in pages.items() if first<=p<=last}):
-                good,bad=parse_v2(block,category,topic)
+                good,bad=parse_v5(block,category,topic)
                 for item in good:
                     key=(item["source_page"],item["number"])
                     if key[0] in targets: ok[key]=item
@@ -297,7 +298,7 @@ def audit_v4(book,pilot_pages,stage_drafts=False,manual_stage=False):
         common=dict(book=book,hash=info["sha"],version=version)
         cached=set(api.rpc("status",common)["pages"])
         missing=[p for p in selected if p not in cached]
-        print(f"OCR 4 pass {version}: selected={len(selected)}, cached={len(selected)-len(missing)}",flush=True)
+        print(f"OCR 5 pass {version}: selected={len(selected)}, cached={len(selected)-len(missing)}",flush=True)
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(3,os.cpu_count() or 2)) as pool:
             group=[]
             for p,body in pool.map(reader,[(path,p) for p in missing]):
@@ -319,7 +320,7 @@ def audit_v4(book,pilot_pages,stage_drafts=False,manual_stage=False):
             last=info["chapters"][i+1][0]-1 if i+1<len(info["chapters"]) else info["pages"]
             category=chapter[2] if len(chapter)>2 else info["category"]
             for block in split_contiguous({p:t for p,t in pages.items() if first<=p<=last}):
-                good,bad=parse_v2(block,category,topic)
+                good,bad=parse_v5(block,category,topic)
                 for item in good:
                     key=(item["source_page"],item["number"])
                     if key[0] in targets: ok[key]=item
@@ -390,10 +391,10 @@ def audit_v4(book,pilot_pages,stage_drafts=False,manual_stage=False):
             stats=api.rpc("stage",{**common,"rows":group})
             staged+=stats["saved"];skipped+=stats["skipped"]
         print(f"Manual review import: complete_drafts_considered={len(manual_rows)}; new_drafts={staged}; skipped_or_duplicate={skipped}; incomplete_candidates={len(keys)-len(manual_rows)}; publication evaluated by database eligibility policy",flush=True)
-    print(f"OCR 4 result: pages={len(targets)}; regional_pages={len(selected)}; primary_complete={len(a)}; secondary_complete={len(b)}; regional_complete={len(c)}; union_candidates={len(keys)}; structurally_complete_union={complete_union}; field_consensus={len(accepted)}; review={len(reviews)}; new_drafts={staged}; skipped={skipped}; publication evaluated by database eligibility policy",flush=True)
+    print(f"OCR 5 result: pages={len(targets)}; regional_pages={len(selected)}; primary_complete={len(a)}; secondary_complete={len(b)}; regional_complete={len(c)}; union_candidates={len(keys)}; structurally_complete_union={complete_union}; field_consensus={len(accepted)}; review={len(reviews)}; new_drafts={staged}; skipped={skipped}; publication evaluated by database eligibility policy",flush=True)
     # Aggregate counts only, never expose copyrighted text or credentials in public logs.
     safe_counts={k:v for k,v in counts.items() if re.fullmatch(r"[a-z0-9_:,]+",k)}
-    print("OCR 4 reason counts: "+json.dumps(safe_counts,sort_keys=True),flush=True)
+    print("OCR 5 reason counts: "+json.dumps(safe_counts,sort_keys=True),flush=True)
 
 
 def check_cache(book,pilot_pages,verify_source=False,quality_v4=False):
@@ -467,7 +468,7 @@ def run(book,pilot_pages,stage_drafts=False):
             continue
         category=chapter[2] if len(chapter)>2 else info["category"]
         for block in split_contiguous(part):
-            ok,review=parse_v2(block,category,topic)
+            ok,review=parse_v5(block,category,topic)
             eligible+=len(ok)
             for group in batches(ok,10):
                 api.rpc("candidates_v2",{**common,"rows":group})
@@ -504,13 +505,16 @@ def main():
     args=parser.parse_args()
     if args.self_test:
         from reconcile import self_test as consensus_test
-        self_test();quality_self_test();consensus_test();return
+        from preflight import self_test as preflight_test
+        self_test();quality_self_test();consensus_test();preflight_test();return
     if not args.book or not 0<=args.pilot_pages<=600:
         parser.error("Invalid book or pilot page count")
     if args.check_cache:
         check_cache(args.book,args.pilot_pages,args.verify_source,args.quality_v4);return
     if args.quality_v4:
         audit_v4(args.book,args.pilot_pages,args.stage_drafts,args.manual_stage);return
+    if args.stage_drafts:
+        audit_v4(args.book,args.pilot_pages,True,args.manual_stage);return
     if args.verify_source:
         audit_run(args.book,args.pilot_pages,args.stage_drafts);return
     run(args.book,args.pilot_pages,args.stage_drafts)
