@@ -1,3 +1,6 @@
+// Keep enabled until the owner explicitly reopens the site.
+const maintenanceMode = true;
+const maintenancePage = `<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hukuk Arena · Bakım</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#101d31;color:#f4f1ea;font:17px/1.6 system-ui}main{max-width:31rem;margin:24px}strong{color:#ebc580;letter-spacing:.14em;font-size:.85rem}h1{font:normal clamp(2rem,6vw,3rem)/1.1 Georgia,serif;margin:24px 0}p{color:#c2cddd}small{color:#aabbd2}</style><main><strong>⚖ HUKUK ARENA</strong><h1>Bakım çalışması sürüyor</h1><p>Soru metinlerini ve cevap seçeneklerini kontrol ediyoruz. Bu sırada oyunlara geçici olarak ara verdik.</p><small>Kupaların, rozetlerin ve oyun geçmişin korunuyor.</small></main></html>`;
 import home from './home.html';
 import game from './game.js.txt';
 import admin from './admin.html';
@@ -5,6 +8,10 @@ import adminApp from './admin.js.txt';
 export default {
  async fetch(request,env){
   const path=new URL(request.url).pathname;
+  if(maintenanceMode && (path==='/' || path==='/index.html' || path==='/app.js')){
+   const js=path==='/app.js';
+   return new Response(request.method==='HEAD'?null:js?'location.replace("/")':maintenancePage,{status:js?200:503,headers:{'Cache-Control':'no-store','Content-Type':(js?'text/javascript':'text/html')+'; charset=utf-8','X-Content-Type-Options':'nosniff','X-Frame-Options':'DENY'}});
+  }
   if(path==='/admin-login'&&request.method==='POST')return adminLogin(request,env);
   if(!['GET','HEAD'].includes(request.method))return new Response('Method not allowed',{status:405});
   const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin','X-Frame-Options':'DENY'};
