@@ -13,6 +13,7 @@ def chapters(key,b):
         if course=='Milletlerarası Kamu Hukuku':continue
         end=b['chapters'][i+1][0]-1 if i+1<len(b['chapters']) else b['pages']
         if key=='milletlerarasi':end=min(end,{157:183,186:199,204:205}[start])
+        if key=='ticaret':end={130:157,249:313}.get(start,end)
         result.append((start,end,title,course))
     return result
 
