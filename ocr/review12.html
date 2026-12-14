@@ -1,0 +1,65 @@
+<!doctype html><html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Hukuk Arena · KITAPADI incelemesi</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui;color:#182942;background:#f4f3ee}header,nav,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#102740;color:white;padding:14px 3%}header b{font:600 21px Georgia}small{font-size:13px}button,select,input,textarea{font:inherit;color:inherit;border:1px solid #bec7cb;border-radius:6px;background:white;padding:7px 10px}button{cursor:pointer}button:hover{background:#e4f5f1}button:disabled{opacity:.4}button.ok{background:#00675c;color:white;border-color:#00675c}header button{color:#162b43;margin-left:auto}nav{padding:12px 3%;border-bottom:1px solid #ccc}main{display:grid;grid-template-columns:54fr 46fr;gap:18px;padding:14px 2%;align-items:start}article,aside{max-height:calc(100vh - 160px);overflow:auto}article{background:#d9dfe2;border-radius:8px}aside{padding:0 12px 40px}img{width:100%;display:block;margin-bottom:14px;cursor:zoom-in}img.big{width:175%;cursor:zoom-out}textarea,input{width:100%;resize:vertical;margin:3px 0 8px}label{display:block;font-size:13px;font-weight:600}textarea,input{font-size:15px;font-weight:400}#info{color:#823c1b;background:#fff0db;padding:10px;border-radius:6px;margin:8px 0}h2{margin:0;font:600 22px Georgia}#pos{min-width:90px}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px system-ui}#photo{position:sticky;top:0;background:#e0e6e8;padding:7px;color:#304859}#notice{font-size:13px}#pick{max-width:240px}@media(max-width:800px){main{display:block}article{max-height:45vh}aside{max-height:none;padding-top:12px}nav{gap:5px}button{font-size:13px}}
+details{margin:12px 0;background:#fff;padding:12px;border-radius:8px}summary{cursor:pointer;font-weight:bold;color:#04685d} #info{margin:12px 0} @media(max-width:800px){select{max-width:94vw}} </style>
+<header><b><a style="color:white" href="../index.html">Hukuk Arena 12.0</a></b> KITAPADI · Kaynak incelemesi <button id="export">Kontrol edilenleri indir</button></header>
+<nav><select id="mode"><option value="all">Tüm kayıtlar</option><option value="candidate">OCR kontrolünü geçenler</option><option value="review">İnceleme gerekli</option><option value="incomplete">Eksik soru</option><option value="metadata">Sınav bilgisi eksik</option><option value="flagged">Önceden uyarılı</option><option value="resolved">Uyarısı giderilenler</option><option value="bad">Eksik alanlar</option><option value="has">Taslaklar</option><option value="roman">Roma rakamları</option><option value="table">Tablo şüphesi</option><option value="done">Kontrol edilenler</option></select><button id="prev">←</button><select id="pick"></select><button id="next">→</button><span id="pos"></span><small id="notice"></small></nav>
+<main><article id="view"></article><aside id="panel"></aside></main>
+<script src="records.js"></script><script>
+const $=s=>document.getElementById(s),letters='ABCDE',key='ha_v12_'+pack.hash;
+let saved={},list=[],i=0,dirty=false,volatile=false;
+try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch{volatile=true}
+const names={similar:'Benzer kayıt',field_check:'İki okumada eşleşmeyen alan',header_check:'Sınav başlığını kontrol et',critical_check:'Kritik ifade farklı',key_check:'İkinci cevap doğrulaması eksik',number_check:'Sayı veya öncül farklı',invalid:'İptal şüphesi',source:'Kaynak',check_key:'Kaynak cevabını doğrula',visual:'Kaynak görüntüsüyle karşılaştırıldı',shared_context:'Ortak olay metnini kontrol et',choices:'Şık sırası',answer:'Cevap belirsiz',exam:'Sınav bilgisi eksik',missing:'Numara boşluğu',boundary:'Çözüm sınırı',incomplete:'Eksik seçenek',text:'Bozuk metin',marker:'Şık işareti',roman:'Öncül veya Roma rakamı',legal_spelling:'Hukuk terimi',year_conflict:'Yıl uyuşmazlığı',duplicate:'Benzer kayıt',single_read:'Tek okumada ayrıldı',reading_difference:'Okumalar farklı',no_solution:'Çözüm yok',key_conflict:'Cevaplar farklı',low_score:'Düşük güven',header_from_layer:'Başlık ikinci okumadan',stem:'Soru kökü',region:'Bölgesel okuma',multiple_solutions:'Birden fazla çözüm',duplicate_number:'Numara tekrar ediyor',unmatched_solution:'Eşleşmeyen çözüm',topic:'Konu bilgisi',gap:'Sayfa aralığı'};
+function selectList(){
+ let type=$('mode').value;
+ list=pack.items.map((x,k)=>k).filter(k=>{let x=pack.items[k];return type===x.audit.status||type==='flagged'&&x.prior==='flagged'||type==='resolved'&&x.prior==='flagged'&&x.audit.status==='candidate'||type=='all'||type=='bad'&&(!x.row||!x.row.exam_year||!x.row.exam_name)||type=='has'&&x.row||type=='table'&&x.table||type=='roman'&&x.flags.includes('roman')||type=='done'&&saved[k]});
+ $('pick').replaceChildren(...list.map((k,j)=>new Option('Sayfa '+pack.items[k].page+' · Soru '+(pack.items[k].number||'?'),j)));i=0;show()
+}
+function guard(){return !dirty||confirm('Kaydedilmemiş değişiklikler silinsin mi?')}
+function show(){
+ const k=list[i],x=pack.items[k],p=$('panel'),v=$('view');p.replaceChildren();v.replaceChildren();p.scrollTop=v.scrollTop=0;dirty=false;
+ $('pick').selectedIndex=i;$('prev').disabled=i<=0;$('next').disabled=i+1>=list.length;
+ $('pos').textContent=(list.length?i+1:0)+' / '+list.length;
+ $('notice').textContent=Object.keys(saved).length+' kaydedildi · '+(volatile?'Sekmeyi kapatmadan indir':'Yalnız bu tarayıcıda');
+ if(!x){p.textContent='Bu filtrede kayıt yok.';return;}
+ const el=(tag,text,target=p)=>{const e=document.createElement(tag);e.textContent=text;target.append(e);return e};
+ el('div','PDF '+x.page+' · Büyütmek için görsele tıkla',v).id='photo';
+ for(let n=x.page;n<=Math.min(x.limit||pack.limit||474,Math.max(x.page+1,x.last||x.page));n++){let img=el('img','',v);img.src='sayfalar/'+n+'.png';img.alt='PDF sayfası '+n;img.onclick=()=>img.classList.toggle('big')}
+ const row=saved[k]||x.row||{choices:[],stem:'',exam_name:'',topic:x.topic,exam_year:'',correct:-1,explanation:''};
+ if(x.page>(x.first||pack.first||8)){const back=el('button','Önceki sayfayı da göster');back.onclick=()=>{let image=document.createElement('img');image.src='sayfalar/'+(x.page-1)+'.png';image.onclick=()=>image.classList.toggle('big');v.insertBefore(image,v.querySelector('img'));v.scrollTop=0;back.disabled=true}}
+ el('h2','Soru '+(x.number||'?')+' · '+(saved[k]?'Kontrol edildi':x.audit.status==='candidate'?'OCR kontrolünü geçti · pasif':'İnceleme gerekli'));
+ const z=x.audit;
+ el('div',z.issues.map(f=>names[f]||f).concat(x.table?['Çözüm aktarılmadı']:[],[]).join(' · ')||'Yayın öncesi son kontrol bekliyor').id='info';
+ if(z.uncertain?.length)el('b','Kontrol edilecek alanlar · '+z.uncertain.map(v=>v==='stem'?'Soru kökü':v).join(', '));
+ const detail=el('details','');el('summary','Kanıtlar · Kontrol kapsamı %'+z.score,detail);
+ el('p','Kapsam, 9 kontrolün kaçında yeterli okuma bulunduğunu gösterir. Çelişkiler ayrıca incelenir.',detail);
+ const dict={exam:'Sınav',answer:'Cevap',order:'Şık sırası',stem:'Kök',scan:'İlk tarama',layer:'İkinci metin',crop:'Bölgesel OCR',line:'Satır OCR',repeat:'Başlık tekrarı',field12:'BelgeX alan okuması',paddle:'PaddleOCR',similar:'Benzer kayıt'};
+ for(const [key,vals] of Object.entries(z.evidence))el('div',(dict[key]||key)+' · '+(vals.map(s=>dict[s]||s).join(', ')||'Eşleşme yok'),detail);
+ for(const [key,v] of Object.entries(z.sources))el('p',dict[key]+' · '+(v.year||'Yıl yok')+' · '+(v.order||'Şık yok')+' · '+(v.keys.join('/')||'Cevap yok'),detail);
+ if(x.flags.length)el('p','Önceki kayıt · '+x.flags.map(f=>names[f]||f).join(' · '),detail);
+ for(const [f,t] of Object.entries(z.spacing_hints||{}))el('p','Kaynakla karşılaştırılacak boşluk önerisi · '+(dict[f]||f)+' · '+t,detail);
+ if(z.vision)for(const [f,v] of Object.entries(z.vision))el('div','Görüntü modeli · '+(dict[f]||f)+' · '+({supported:'Eşleşti',text:'Metin farklı',uncertain:'Belirsiz',critical_check:'Kritik ifade farklı'}[v]||v),detail);
+ if(z.related?.length)el('p','Benzer kayıtlar · '+z.related.map(v=>v[0]).join(', '),detail);
+ if(z.changed.length)el('p','Yeniden eşleşen alanlar · '+z.changed.map(f=>dict[f]||f).join(', '),detail);
+ if(x.solution_preview&&!x.table){let d=el('details','');el('summary','İki okumada eşleşen çözümü incele',d);el('pre',x.solution_preview,d)}
+ if(x.retry?.length){let d=el('details','');el('summary','Sayfadaki ikinci okuma önerileri',d);el('pre',x.retry.join('\n'),d)}
+ const field=(id,title,value,lines=1)=>{const l=el('label',title),input=el(lines>1?'textarea':'input','',l);input.id=id;input.value=value||'';if(lines>1)input.rows=lines;input.oninput=()=>dirty=true}
+ field('topic','Konu',row.topic);field('name','Sınav',row.exam_name);field('year','Yıl',row.exam_year);
+ const score=j=>x.scores?.[j]!=null?' · OCR '+x.scores[j]:'';
+ field('stem','Soru kökü'+score(0),row.stem,4);
+ for(let j=0;j<5;j++)field('o'+j,letters[j]+score(j+1),row.choices[j],2);
+ const sel=el('select','',el('label','Kaynak cevabı '));sel.add(new Option('Seçiniz',''));[...letters].forEach((c,j)=>sel.add(new Option(c,j)));sel.selectedIndex=row.correct+1;sel.onchange=()=>dirty=true;
+ if(!x.table)field('exp','Çözüm · tablo varsa boş bırak',row.explanation,3);
+ el('p','Kaydetmeden önce kökü, beş şıkkı ve cevabı PDF ile karşılaştır. Kayıtlar pasif kalır.');
+ const btn=el('button','Kontrol ettim ve kaydet');btn.className='ok';
+ btn.onclick=()=>{const get=id=>$(id).value.trim(),choices=Array.from(letters,(_,j)=>get('o'+j)),year=Number(get('year'));
+ if(!get('name')||!get('topic')||!Number.isInteger(year)||year<1900||year>2100||!get('stem')||get('stem').length>8000||choices.some(s=>!s)||new Set(choices).size!=5||!sel.value)return alert('Eksik alanları ve tekrar eden şıkları kontrol et.');
+ saved[k]={category:pack.category,topic:get('topic'),source:pack.source,stem:get('stem'),choices,correct:Number(sel.value),explanation:x.table?'':get('exp'),active:false,exam_name:get('name'),exam_year:year,source_page:x.page,question_type:'exam'};
+ try{localStorage.setItem(key,JSON.stringify(saved))}catch{volatile=true}dirty=false;if(i+1<list.length)i++;show()}
+}
+$('mode').onchange=()=>{if(guard())selectList();else $('mode').value=active;active=$('mode').value};let active='all';
+$('pick').onchange=()=>{if(guard()){i=$('pick').selectedIndex;show()}else $('pick').selectedIndex=i};
+$('prev').onclick=()=>{if(guard()){i--;show()}};$('next').onclick=()=>{if(guard()){i++;show()}};
+$('export').onclick=()=>{if(!Object.keys(saved).length)return alert('Henüz kontrol edilen kayıt yok.');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(Object.values(saved),null,2)],{type:'application/json'}));a.download=pack.category+'-kontrol.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+window.onbeforeunload=e=>{if(dirty){e.preventDefault();e.returnValue=''}};selectList()
+</script></html>
