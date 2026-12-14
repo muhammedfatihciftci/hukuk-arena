@@ -7,7 +7,7 @@ from verify11 import audit,parts
 from concurrent.futures import ProcessPoolExecutor
 import scoped_scan
 from belgex9 import read
-import shutil
+import shutil,re
 CAT=get(ROOT/'books.json')
 def atomic(f,value):
  f=Path(f);f.parent.mkdir(parents=True,exist_ok=True)
@@ -90,6 +90,15 @@ def compile_all(keys,require=False):
             assert y['row']['active'] is False
             assert y['row']['category']!='Milletlerarası Kamu Hukuku'
             assert not y.get('table') or not y['row']['explanation']
+        if a['status']=='candidate':
+            body=' '.join([y['row']['stem']]+y['row']['choices'])
+            if re.search(r'(?i)\bbir(?:adi|hukuk|ticari|anonim|işçi|bakan|kimse|ortak|şirket|kişi)\w*\b|\b[A-Z]ülkesin\w*|\bişgünü\b',body):
+                a['issues'].append('text')
+            if re.search(r'(?i)(?:\s+(?:\.|[a-zçğıöşü]{1,2}[,.]?)$|[!|©<>]|\b(?:pi|ii|uyariama)\b|20\d?[a-z]|[a-z]SMMM)',y['row']['exam_name']):
+                a['issues'].append('header_check')
+            if a['issues']:
+                a['status']='review'
+                a['score']=min(a['score'],99)
         if a['status']=='candidate':
             assert a['score']==100 and not a['issues'] and answer_ok(y) and valid_options(y['row']['choices'])
         processed.append(y)
