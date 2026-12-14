@@ -96,6 +96,8 @@ def compile_all(keys,require=False):
                 a['issues'].append('text')
             if re.search(r'(?i)(?:\s+(?:\.|[a-zçğıöşü]{1,2}[,.]?)$|[!|©<>]|\b(?:pi|ii|uyariama)\b|20\d?[a-z]|[a-z]SMMM)',y['row']['exam_name']):
                 a['issues'].append('header_check')
+            if any(v!='supported' for v in a.get('vision',{}).values()):
+                a['issues'].append('field_check')
             if a['issues']:
                 a['status']='review'
                 a['score']=min(a['score'],99)
