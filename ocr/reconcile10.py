@@ -60,6 +60,9 @@ def parse(pages,meta,book,label):
             ni,_,nh=starts[k+1];end=nh[0] if nh else ni
         section=[n[2]]+[s for _,s in lines[i+1:end]]
         raw='\n'.join(section)
+        # Side exercises have their own answer. Never borrow it for an exam question.
+        bonus=re.search(r'(?im)^[ |•—-]*(?:[ŞS]U\s*DA\s*SORULAB[İI]L[İI]R|SORU\s+\d+\s*[:;])',raw)
+        if bonus and S.search(raw[:bonus.start()]):raw=raw[:bonus.start()]
         marks=list(S.finditer(raw))
         for m in marks:used.add(i+raw.count('\n',0,m.start()))
         body=raw[:marks[0].start()] if marks else raw
@@ -72,6 +75,7 @@ def parse(pages,meta,book,label):
                 body=raw[:direct.start()];tail=raw[direct.start():]
                 notes.append('no_solution')
             else:failures.append('boundary')
+        tail=re.sub(r'(?i)\bcevap[ \t]*\n[ \t]*(?=[A-E][’\']?[dt][iı]r\b)','Cevap ',tail)
         answers=list(ANS.finditer(tail))
         if len(answers)!=1 or ANS.search(body) or INVALID.search(tail) or BONUS.search(tail):failures.append('answer')
         ans=answers[0] if len(answers)==1 else None
