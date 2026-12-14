@@ -1,0 +1,55 @@
+name: PDF Engine 8.3 private targeted replay
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/pdf83.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: private-replay-830
+  cancel-in-progress: false
+jobs:
+  recovery:
+    if: github.ref == 'refs/heads/main' && github.repository == 'muhammedfatihciftci/hukuk-arena' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        book: ${{ fromJSON('["anayasa","borclar","ceza-genel","ceza-ozel-cmk","icra","idare","is","iyuk","medeni","medeni-usul","milletlerarasi","ticaret","vergi"]') }}
+    env:
+      OMP_THREAD_LIMIT: "1"
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned readers and test source segmentation
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/pdf8-venv"
+          "$RUNNER_TEMP/pdf8-venv/bin/python" -m pip install --disable-pip-version-check numpy==2.3.5 pypdfium2==5.8.0 tesserocr==2.13.0 Pillow==13.0.0
+          "$RUNNER_TEMP/pdf8-venv/bin/python" ocr/test_engine8.py
+          "$RUNNER_TEMP/pdf8-venv/bin/python" ocr/test_engine83.py
+      - name: Fetch and verify Turkish Tesseract model
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ocr6-model"
+          curl --fail --silent --show-error --location --retry 3 --max-time 180 https://raw.githubusercontent.com/tesseract-ocr/tessdata_best/main/tur.traineddata -o "$RUNNER_TEMP/ocr6-model/tur.traineddata"
+          echo "e0c3338dc17503dc7d335a507c9ae01b2b46cfd07561171e1e1ac55d85e8e438  $RUNNER_TEMP/ocr6-model/tur.traineddata" | sha256sum -c -
+      - name: Read only missing and ambiguous source locations
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+          BOOK: ${{ matrix.book }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          export OCR6_MODEL_DIR="$RUNNER_TEMP/ocr6-model"
+          "$RUNNER_TEMP/pdf8-venv/bin/python" ocr/engine83.py >"$RUNNER_TEMP/pdf8.log" 2>&1 || { echo "Private recovery stopped. Check saved attempts."; exit 1; }
