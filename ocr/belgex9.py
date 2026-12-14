@@ -62,12 +62,19 @@ def read(page,model,force=False):
     a=angle(im)
     if abs(a)>.09:im=im.rotate(a,resample=Image.Resampling.BILINEAR,fillcolor=255,expand=True)
     scores=[]; parts=[]
+    meta.update(image_size=list(im.size),word_boxes=[])
     with tesserocr.PyTessBaseAPI(path=str(model),lang='tur',oem=1,psm=6 if cuts else 3) as api:
         for l,r in zip(bounds,bounds[1:]):
             api.SetImage(im.crop((round(l*im.width),0,round(r*im.width),im.height)))
             api.SetSourceResolution(dpi)
             parts.append(api.GetUTF8Text())
             scores.extend(api.AllWordConfidences())
+            for line in api.GetTSVText(0).splitlines():
+                fields=line.split('\t',11)
+                if len(fields)!=12 or fields[0]!='5' or not fields[11].strip():continue
+                x,y,w,h=map(int,fields[6:10])
+                meta['word_boxes'].append(dict(text=fields[11],confidence=float(fields[10]),
+                    xywh=[x+round(l*im.width),y,w,h]))
     mean=round(sum(scores)/len(scores),2) if scores else None
     weak=sum(x<70 for x in scores)
     meta.update(method='tesseract-tur',confidence=mean,weak_words=weak,words=len(scores),
@@ -167,6 +174,47 @@ def parse(pages,info,book,source):
             review.append(dict(page=origins[bisect.bisect_right(offsets,sm.start())-1],reasons=['unmatched_solution']))
     return drafts,review
 
+def process_page(job):
+    path,p,model,folder,audit=job
+    target=folder/f'{p}-{int(audit)}.json'
+    if target.exists():
+        try:
+            data=json.loads(target.read_text(encoding='utf8'))
+            if data['page']==p and 'text' in data and 'meta' in data:return data,True
+        except (ValueError,KeyError,TypeError):pass
+    with pdfium.PdfDocument(str(path)) as doc:
+        page=doc[p-1]
+        try:
+            text,meta=read(page,model)
+            data=dict(page=p,text=text,meta=meta)
+            if audit:
+                if meta['method']=='text':
+                    alt,m=read(page,model,True)
+                    data['audit']=dict(text=alt,meta=m)
+                else:data['audit']=dict(text=text,meta=meta)
+        finally:page.close()
+    tmp=target.with_suffix(f'.{os.getpid()}.tmp')
+    tmp.write_text(json.dumps(data,ensure_ascii=False),encoding='utf8')
+    tmp.replace(target)
+    return data,False
+
+def batch(args,sha,lo,hi):
+    from concurrent.futures import ProcessPoolExecutor
+    import importlib.metadata
+    os.environ.setdefault('OMP_THREAD_LIMIT','1')
+    digest=hashlib.sha256(sha.encode())
+    for path in (Path(__file__),Path(__file__).with_name('vision6.py'),args.model/'tur.traineddata'):
+        if path.exists():digest.update(path.read_bytes())
+    for name in ('tesserocr','pypdfium2','pillow','numpy'):
+        try:digest.update(importlib.metadata.version(name).encode())
+        except importlib.metadata.PackageNotFoundError:pass
+    folder=args.out/'.cache'/digest.hexdigest()
+    folder.mkdir(parents=True,exist_ok=True)
+    jobs=[(args.pdf,p,args.model,folder,p in args.audit) for p in range(lo,hi+1)]
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        yield from pool.map(process_page,jobs)
+
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument('pdf',type=Path);ap.add_argument('book');ap.add_argument('out',type=Path)
@@ -175,6 +223,7 @@ def main():
     ap.add_argument('--span',type=int,nargs=2)
     ap.add_argument('--audit',type=int,nargs='+',default=[])
     ap.add_argument('--same-edition',action='store_true')
+    ap.add_argument('--workers',type=int,choices=range(1,5),default=2)
     args=ap.parse_args()
     book=json.loads(Path(__file__).with_name('books.json').read_text(encoding='utf8'))[args.book]
     with args.pdf.open('rb') as f:sha=hashlib.file_digest(f,'sha256').hexdigest()
@@ -184,14 +233,13 @@ def main():
             ap.error('Confirm matching chapter pagination before using --same-edition')
         lo,hi=args.span or (1,len(doc))
         if not 1<=lo<=hi<=len(doc):ap.error('Invalid range')
-        for p in range(lo,hi+1):
-            page=doc[p-1]
-            try:
-                pages[p],info[p]=read(page,args.model)
-                if p in args.audit:
-                    txt,meta=read(page,args.model,True)
-                    audit[p]=dict(meta=meta,text=txt)
-            finally:page.close()
+    hits=0
+    for data,hit in batch(args,sha,lo,hi):
+        hits+=hit
+        p=data['page']
+        pages[p],info[p]=data['text'],data['meta']
+        if 'audit' in data:audit[p]=data['audit']
+    print('Cached pages:',hits)
     drafts,issues=parse(pages,info,book,args.source or args.pdf.name)
     for p,m in info.items():
         if m['flags'] or not pages[p].strip() and m['method']!='blank':
