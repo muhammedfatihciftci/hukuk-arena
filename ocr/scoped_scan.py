@@ -30,7 +30,7 @@ def scan(n):
             cuts,grid,ink=layout(thumb)
             w,h=im.size
             # Account for alternating margins on the verified edition.
-            x0,x1=(.048,.92) if n%2 else (.08,.955)
+            x0,x1=(.015,.987) if len(doc)==461 else ((.048,.92) if n%2 else (.08,.955))
             y0,y1=.077,.975
             left,top,right,bottom=map(round,(x0*w,y0*h,x1*w,y1*h))
             region=im.crop((left,top,right,bottom))
@@ -64,8 +64,9 @@ if __name__=='__main__':
     book=next(b for b in catalog.values() if b['sha']==sha)
     folder=Path(out)/hashlib.sha256((sha+hashlib.sha256((Path(model)/'tur.traineddata').read_bytes()).hexdigest()).encode()+Path(__file__).read_bytes()).hexdigest()
     folder.mkdir(exist_ok=True,parents=True)
-    lo=book['chapters'][0][0];hi=book['chapters'][-1][0] if book['chapters'][-1][1] is None else book['pages']+1
-    allowed=[n for n in range(lo,hi) if next(row for row in reversed(book['chapters']) if row[0]<=n)[1] and (book['category']!='Milletlerarası Kamu Hukuku' or n>=157)]
+    from pair10 import chapters
+    key=next(k for k,v in catalog.items() if v['sha']==sha)
+    allowed=[n for a,b,*_ in chapters(key,book) for n in range(a,b+1)]
     with concurrent.futures.ProcessPoolExecutor(4,initializer=init,initargs=(pdf,model,folder)) as pool:
         for n in pool.map(scan,allowed):
             if n%25==0:print(n,flush=True)
