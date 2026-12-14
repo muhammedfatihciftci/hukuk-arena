@@ -1,0 +1,33 @@
+name: PDF Engine 8.4 legal evidence
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/legal84.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '47 5 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: law-evidence-84
+  cancel-in-progress: false
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && github.repository == 'muhammedfatihciftci/hukuk-arena' && !github.event.repository.private
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Test legal matching
+        run: |
+          python3 -m venv "$RUNNER_TEMP/law"
+          "$RUNNER_TEMP/law/bin/python" -m pip install pypdfium2==5.13.0
+          "$RUNNER_TEMP/law/bin/python" ocr/test_law84.py
+      - name: Check changed records against official PDF hashes
+        env:
+          OCR_EMAIL: ${{ secrets.OCR_EMAIL }}
+          OCR_PASSWORD: ${{ secrets.OCR_PASSWORD }}
+        run: |
+          "$RUNNER_TEMP/law/bin/python" ocr/law84.py
