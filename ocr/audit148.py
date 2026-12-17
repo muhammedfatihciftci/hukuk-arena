@@ -50,7 +50,7 @@ def evaluate(q,r,review):
         law='review'
         if key in ('single','repeated') and visual==r['selected'] and review['supported'] and review['url'] and review['article']:
             law='selected_supported'
-    return dict(**r,key_check=key,legal_check=law,visual=visual,selected_text=q['choices'][q['correct']],binding=digest([q,r]),note=review['note'] if review else '',publish=False)
+    return dict(r,key_check=key,legal_check=law,visual=visual,selected_text=q['choices'][q['correct']],binding=digest([q,r]),note=review['note'] if review else '',publish=False)
 
 def audit():
     db,keys=inputs148()
