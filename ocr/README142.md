@@ -26,8 +26,22 @@ Her kayıt için audit.json alan okumalarını, şüphe nedenlerini, cevap harfl
 
 Tüm seçenekler ve doğru cevabın içeriği karşılaştırılır. Aynı kök ve farklı seçenekler ayrı incelemeye alınır. Öneri üretimi yalnız okumada gerçekten görülmüş boşluk değişiklikleriyle sınırlıdır. Kaynağın kendisi bozuk olabilir. Bu öneriler otomatik uygulanmaz.
 
-score142.py eski ve yeni yazım uyarılarını aynı etiketlerle karşılaştırır. Oranlar pay, payda ve yüzde sırasındadır. Matris sırası doğru alarm, yanlış alarm, kaçan hata ve doğru temiz alandır. Sıfır payda null üretir. Kısmi referanslar yalnız etiketli alanlarda kullanılır. baseline ile extended örtüşür. Grupları toplamayın. İlk denemelerden sonra incelenen alanlar regresyon örnekleridir. Ayrı final_gold grubu son değerlendirmeyi temsil eder. Bu grupta soru kökü ve anahtar doğruluğu ölçülmez. Özel girdiler olmadan atlanan testler tam doğrulama sayılmaz.
+score142.py eski ve yeni yazım uyarılarını aynı etiketlerle karşılaştırır. Oranlar pay, payda ve yüzde sırasındadır. Matris sırası doğru alarm, yanlış alarm, kaçan hata ve doğru temiz alandır. Sıfır payda null üretir. Kısmi referanslar yalnız etiketli alanlarda kullanılır. baseline ile extended örtüşür. Grupları toplamayın. İlk denemelerden sonra incelenen alanlar regresyon örnekleridir. final_gold artık geliştirme örneğidir. Son test, kalite kodu sabitlendikten sonra ayrı 48 sorudan seçilen birer şıkla yapıldı.
+
+## İkinci aşama
+
+Özel audit142 dizininde reference120.json, final_gold.json ve unseen_gold.json ile önceki aşamaların çıktıları gereklidir. İlk denetim ve ikinci aşama aynı dosya sürümlerini kullanmalıdır. Kaynak dosya baytları değişirse özetler farklılaşır. Sabit testin özgün özetini değiştirmeyin.
+
+```powershell
+python arena/ocr/quality142.py
+python arena/ocr/triage142.py
+python arena/ocr/test_quality142.py -v
+```
+
+İlk komut results.json, review.json ve evidence.csv üretir. İkincisi okuma farklarını ayrı bir inceleme sırasına alır. proposals.json yalnızca etiketli alanların kayıt ve baskı karşılaştırmasıdır. inspect_print baskının da incelenmesini gerektirir. Otomatik düzeltme veya yayın yapılmaz. Özel girdiler olmadan atlanan testler tam doğrulama sayılmaz.
+
+İsteğe bağlı olarak JJS ve ZEMBEREK_CLASSPATH ortam değişkenleri yerel Java 8 jjs çalıştırıcısına ve Zemberek normalizasyon, morfoloji ve bağımlılıklarına yöneltilebilir. Sözcük sonuçları yalnız ek kanıttır. Bu koşuda gerçek Zemberek ve OpenCV çalıştırılmadı.
 
 ## Sınırlar
 
-Önceki tam doğrulanmamış referansların görüntü ve cevap denetimi devam ediyor. Bağımsız örneklemde kaçan hatalar yüzünden otomatik yayın uygunluğu gösterilemedi. Güncel mevzuat doğrulaması için ayrı, tarihli kanıt gereklidir. Bu sürüm canlıya kurulmamıştır.
+108 kısmi kayıt görüntüyle karşılaştırıldı. Referanslar bağımsız çift transkripsiyon içermiyor. Yeni 48 şıkta kalite kuralları 15 hatadan 6’sını buldu. Okuma farkları dahil edilince 13 hata ve 19 yanlış alarm oluştu. Güncel mevzuat doğrulaması için ayrı, tarihli kanıt gereklidir. Bu sürüm canlıya kurulmamıştır.
