@@ -2,7 +2,7 @@
 -- A pass requires a fresh review of this exact source and answer, not just clean OCR.
 with pool as (
  select q.id,q.category,q.active,
- concat_ws(' ',q.exam_name,q.stem) ~* '(uyarla|uyaria|güncellen|değişen mevzuat|özgün soru|deneme sorusu)' as adapted,
+ concat_ws(' ',q.exam_name,q.stem) ~* '(uyarla|uyaria|güncellen|güncelleme|güncel mevzuata göre|değişen mevzuat|özgün soru|deneme sorusu)' as adapted,
  coalesce(v.issues='{}' and not v.duplicate and v.reports=0 and
    not v.held and v.fp=game_private.ha_hash(q) and v.score=100 and
    v.verified>now()-interval '90 days' and nullif(trim(v.evidence),'') is not null and
