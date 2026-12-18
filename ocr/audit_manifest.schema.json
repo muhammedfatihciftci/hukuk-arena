@@ -1,0 +1,194 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "phase": {
+      "type": "string",
+      "const": "0"
+    },
+    "inputs": {
+      "type": "object",
+      "properties": {
+        "snapshot": {
+          "type": "string",
+          "minLength": 1
+        },
+        "archive147": {
+          "type": "string",
+          "minLength": 1
+        },
+        "archive148": {
+          "type": "string",
+          "minLength": 1
+        },
+        "live_fingerprint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1
+        },
+        "main": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dev": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "snapshot",
+        "archive147",
+        "archive148",
+        "live_fingerprint",
+        "date",
+        "main",
+        "dev"
+      ],
+      "additionalProperties": false
+    },
+    "records": {
+      "type": "array",
+      "minItems": 1014,
+      "maxItems": 1014,
+      "items": {
+        "type": "object",
+        "properties": {
+          "question_id": {
+            "type": "integer"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "cikmis",
+              "uyarlanmis"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1
+          },
+          "text_status": {
+            "type": "string",
+            "enum": [
+              "NEEDS_MANUAL_REVIEW",
+              "DRAFT_PENDING",
+              "NO_OPEN_FLAG"
+            ]
+          },
+          "answer_key_status": {
+            "type": "string",
+            "enum": [
+              "single",
+              "repeated",
+              "unresolved",
+              "conflict"
+            ]
+          },
+          "legislation_status": {
+            "type": "string",
+            "enum": [
+              "unchecked",
+              "review",
+              "selected_supported",
+              "OUT_OF_SCOPE"
+            ]
+          },
+          "duplicate_status": {
+            "type": "string",
+            "enum": [
+              "SUSPECTED",
+              "NOT_FLAGGED"
+            ]
+          },
+          "error_origin": {
+            "type": "string",
+            "enum": [
+              "OCR",
+              "PRINT",
+              "NONE"
+            ]
+          },
+          "origin_status": {
+            "type": "string",
+            "enum": [
+              "CONFLICT",
+              "LEGACY_SIGNAL",
+              "UNRESOLVED",
+              "NO_SIGNAL"
+            ]
+          },
+          "publish_ready": {
+            "type": "boolean",
+            "const": false
+          },
+          "source_hash": {
+            "type": "string",
+            "minLength": 64
+          },
+          "draft_available": {
+            "type": "boolean"
+          },
+          "previous_ready": {
+            "type": "boolean"
+          },
+          "review_reasons": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "OUT_OF_SCOPE",
+              "NEEDS_MANUAL_REVIEW"
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "required": [
+              "snapshot",
+              "events",
+              "draft147",
+              "patch147",
+              "selected_review",
+              "audit148",
+              "legal148",
+              "special148"
+            ]
+          }
+        },
+        "required": [
+          "question_id",
+          "source_type",
+          "category",
+          "text_status",
+          "answer_key_status",
+          "legislation_status",
+          "duplicate_status",
+          "error_origin",
+          "origin_status",
+          "publish_ready",
+          "source_hash",
+          "draft_available",
+          "previous_ready",
+          "review_reasons",
+          "status",
+          "evidence"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "phase",
+    "inputs",
+    "records"
+  ],
+  "additionalProperties": false
+}
