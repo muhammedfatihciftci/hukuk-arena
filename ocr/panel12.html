@@ -1,0 +1,28 @@
+<!doctype html><html lang="tr"><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>PDF Engine 12 · Hukuk Arena</title>
+<style>*{box-sizing:border-box}body{font:16px/1.55 system-ui;color:#183445;background:#eef3f4;margin:5vh auto;max-width:1020px;padding:0 5%}h1{font:600 34px Georgia}b,small{color:#067365}section,article{padding:20px;background:white;border-radius:14px;margin:16px 0}strong{display:block;font-size:20px}main{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr))}article{margin:0}a,button{cursor:pointer;display:inline-block;background:#056959;color:white;border-radius:8px;padding:10px 14px;text-decoration:none;border:0;font-size:14px;margin:5px 8px 5px 0}a+a{background:#193c51}input{max-width:100%}progress{width:100%;accent-color:#086957}label{display:block;margin:12px 0}#msg{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+<small>HUKUK ARENA &nbsp; / &nbsp; YEREL YÖNETİM</small><h1>PDF Engine 12.0</h1>
+<p id="summary">Kayıtlar okunuyor…</p>
+<section id="chooser"><b>Kitap ekle</b><p>Bir veya birden fazla orijinal PDF seç. Dosyalar bu bilgisayarda işlenir. Yalnızca kayıtlı baskılar kabul edilir.</p>
+<input id="files" type="file" accept=".pdf" multiple><label><input type=checkbox id="retry"> Kayıtlı OCR sonuçlarını kullanarak denetimi tekrar çalıştır</label><button id="send">Sıraya ekle</button><div id="msg" role="status"></div></section>
+<main id="list"></main><p>Tüm adaylar pasif. Kökü, seçenekleri ve cevabı kaynakla karşılaştır. Hukuki güncellik ayrıca denetlenmeli. Tablo içeren çözümler dışarıda tutulur.</p>
+<script>
+const $=id=>document.getElementById(id);let last=''
+function render(d){
+ const key=JSON.stringify(d);if(key===last)return;last=key
+ $('list').replaceChildren();let n=0,t=0
+ for(const [k,v] of Object.entries(d)){
+ let el=document.createElement('article'),name=document.createElement('strong');name.textContent=v.title;el.append(name)
+ if(v.status){let b=document.createElement('b');b.textContent=v.status;el.append(b)}
+ if(v.status==='İşleniyor'&&v.progress){let p=document.createElement('p');p.textContent=v.progress.message+' '+(v.progress.total?v.progress.done+' / '+v.progress.total:'');el.append(p)}
+ if(v.summary){let f=v.summary.status,c=f.candidate||0;n+=c;t+=v.summary.total
+ let p=document.createElement('p');p.textContent=c+' aday / '+v.summary.total+' kayıt · %'+(100*c/v.summary.total).toFixed(1).replace('.',',');el.append(p)
+ let pr=document.createElement('progress');pr.max=v.summary.total;pr.value=c;el.append(pr)
+ let z=document.createElement('p');z.textContent=(f.review||0)+' inceleme · '+(f.metadata||0)+' eksik sınav bilgisi · '+(f.incomplete||0)+' eksik soru';el.append(z)
+ for(let [title,path] of [['Kaynağı incele','index.html'],['Adayları indir','candidates.json']]){let a=document.createElement('a');a.textContent=title;a.href=k+'/'+path;if(path.endsWith('json'))a.download=k+'-adaylar.json';el.append(a)}}
+ $('list').append(el)}
+ $('summary').textContent=t?n+' pasif aday · '+t+' kaynak kaydı · %'+(100*n/t).toFixed(1).replace('.',',')+' kapsam':'İlk kitabı ekleyerek başla.'
+}
+async function refresh(){try{let r=await fetch('/state');if(!r.ok)throw Error();render(await r.json())}catch{$('msg').textContent='Yerel işlemciye erişilemiyor.'}}
+$('send').onclick=async()=>{let files=Array.from($('files').files);$('msg').textContent=files.length?'':'Önce PDF seç.';$('send').disabled=true;try{for(let f of files){let r=await fetch('/book',{method:'POST',headers:{'X-Arena':'12','X-Retry':$('retry').checked?'1':'0'},body:f});let d=await r.json();$('msg').textContent+=f.name+' · '+(d.error||(d.cached?'Önbellekte hazır':'Kuyruğa alındı'))+'\n';await refresh()}}catch{$('msg').textContent+='Yükleme tamamlanmadı.'}finally{$('send').disabled=false}}
+if(window.pack12){$('chooser').hidden=true;render(window.pack12)}else{refresh();setInterval(refresh,3500)}
+</script></html>
