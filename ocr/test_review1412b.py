@@ -25,7 +25,7 @@ class Audit(unittest.TestCase):
             self.assertTrue((root/p['proof']).exists())
             self.assertEqual(o[p['id'],p['option']]['text'],p['after'])
     def test_calendar(self):
-        self.assertEqual(q[5369]['date_scope'],'UNKNOWN')
+        self.assertEqual(q[5369]['calendar'][0],'20110116')
         self.assertEqual(q[5367]['date_scope'],'MULTIPLE')
         self.assertEqual(q[6057]['calendar'][0],'20121230')
     def test_guard(self):
@@ -38,6 +38,12 @@ class Audit(unittest.TestCase):
     def test_hold(self):
         self.assertIsNone(q[6271]['current'])
         self.assertFalse(q[6072]['single'])
+    def test_original(self):
+        self.assertEqual(q[5369]['original']['official_key'],'D')
+        self.assertEqual(q[5369]['book'],'A')
+        self.assertIn('ORIGINAL_DIFFERENCE',q[5369]['issues'])
+        self.assertEqual(len(data['original_checks']),34)
+        self.assertFalse(q[5497]['single'])
     def test_replay(self):
         self.assertEqual(data,run(root))
     def test_hints(self):

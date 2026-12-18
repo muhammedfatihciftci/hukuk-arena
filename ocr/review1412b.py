@@ -11,7 +11,7 @@ FIX={5824:{0:'1 ay'},6058:{0:'5 gün',2:'10 gün'},6062:{4:'1 ay'},6072:{2:'1 ay
      6356:{2:'1 ay'},6359:{3:'1 ay'}}
 HOLD={5388,5423,5879,6072,6085,6128,6271}
 MULTI={5573: [True,False,False,True,False],5587:[False,False,True,True,None],6188:[True,True,None,False,False]}
-CHANGE={5573,5587,6188,6077,6104,5369,5802,5511}
+CHANGE={5497,5573,5587,6188,6077,6104,5369,5802,5511}
 TEXT={5442,5444,5445,5464,5879,6114,6203,6312,6345,6354,6356}
 # First full year of conservative comparison, not an enactment date.
 SINCE={2002:[5358,5368,5425,5428,6295,6312],2003:[6100,6105],
@@ -79,6 +79,24 @@ def run(root):
         for i in map(int,ids.split()):
             check(i not in table,i)
             table[i]=(law,refs.split(','),expected,why)
+    sources=sorted((root/'input').glob('official*.json'))
+    verify(b''.join(f.read_bytes() for f in sources),'93ae1dd0c2f813ae922911189d2183d41110ab4d0b919fc371acbb73c61162ce')
+    originals={x['id']:x for f in sources for x in json.loads(f.read_bytes())}
+    cases={
+        5394:('10/1','D','Eşitlik ilkesi Genel Esaslar bölümünde.'),
+        5422:('51/1,51/5','C','Kamu görevlileri için mutlak yasak yok. Diğer şıklar üyelik ve izin serbestisine uygun.'),
+        5497:('116/4',None,'Eski seçim anı ile güncel göreve başlama anı farklı. Güncel eşiği veren şık yok.'),
+        5498:('83/2','B','Ağır cezalık suç ve suçüstü birlikte yalnız B içinde. Salt isnat veya hafif suç yetmez.'),
+        5501:('96/1','A','A toplantı oranı, salt çoğunluk ve asgari sınırı birlikte sağlıyor. D taban sınırı atlıyor.'),
+        5503:('85/1','E','AYM, yedi gün ve tek milletvekilinin başvurabilmesi birlikte yalnız E içinde.'),
+        5504:('84/1,84/2,84/4,106/4,84/3','E','İstifa, kesin hüküm ve devamsızlık usulleri farklı. D atamada oylama öngörüyor. E komisyon raporu ve gizli oyu içeriyor.'),
+        5805:('26/1,29/1,33/1,34/1,68/3','A','Yayım araçları için izin sistemi istisnası var. Diğer seçeneklerde ön izin aranmaz.'),
+        5908:('70/1,73/1,67/1,49/1,74/1','D','Çalışma hem hak hem ödev olarak tanımlanmıştır.'),
+        6194:('93/1','A','Kendiliğinden toplantı ekim ayının ilk günüdür. Diğer tarihler ve davet şartı uyuşmaz.'),
+        6314:('68/5,68/6','B','Memurlar, hâkim ve savcılar ile askerler kapsamdadır. ÖSYM 8. soruda C şıkkı II, III ve V içerir. Mevcut C tekrarlı, kaynak farkı açık.')}
+    for i,(arts,ans,why) in cases.items():
+        q=next(q for q in bank if q['id']==i)
+        table[i]=('2709',arts.split(','),q['choices'][ABC.index(ans)] if ans else None,why)
     inputs=sorted((root/'input').glob('phrases*.json'))
     verify(b''.join(p.read_bytes() for p in inputs),'1e1e90a52514d05d5d0a2fc846fb84813d2eaf2933838ecc07731dbec7e4243a')
     hints=[dict(id=i,field='-ABCDE'[j],ref=ref,start=start,length=n,total=total,
@@ -97,10 +115,19 @@ def run(root):
         since=next((y for y,ids in SINCE.items() if i in ids),None)
         if i in (5463,5464,6060) and calendar and calendar[0]>'20180709':since=2018
         stable=bool(since and q['year']>=since and date_scope in ('DAY','WINDOW'))
+        if i in (5394,5498,5501,5503,6194) and calendar:stable=True
         if i in {5568,5569,5988,6208,6365,6298,6302,6047,6048,6049,6345} and calendar and q['year']>=2013:
             stable=True
         old={6104:'25',6077:'100.000'}.get(i,target if stable else None)
         issues=[]
+        original=originals.get(i)
+        if original:
+            original['book_key']=key0=ABC[q['correct']]
+            original['different_key']=bool(original['official_key'] and original['official_key']!=key0)
+            if original['match'] not in ('NORMALIZED','PAGE_BREAK'):issues.append('ORIGINAL_DIFFERENCE')
+            if i==5369:
+                calendar=['20110116','20110116',original['source']]
+                date_scope='DAY'
         if not law:issues.append('NO_RULE')
         if i in CHANGE:issues.append('CHANGED')
         if i in HOLD:issues.append('DISPUTED')
@@ -137,10 +164,10 @@ def run(root):
                     category=q['category'],exam=q['exam'],year=q['year'],book=key,law=law,
                     calendar=calendar,date_scope=date_scope,comparison=comparison,
                     current=target if i not in HOLD else None,exam_value=old,
-                    matches=[ABC[k] for k,x in enumerate(verdicts) if x],single=single,issues=issues,rule=note,source_type='cikmis',
+                    matches=[ABC[k] for k,x in enumerate(verdicts) if x],single=single,issues=issues,rule=note,source_type='cikmis',original=original,
                     status='NEEDS_MANUAL_REVIEW',publish_ready=False))
     check(len(rows)==len(set(x['id'] for x in rows))==861 and len(slots)==4305,'scope')
-    return dict(search_only=hints,manual_review=rows,options=slots,patches=patch,
+    return dict(original_checks=list(originals.values()),search_only=hints,manual_review=rows,options=slots,patches=patch,
                 impact={k:sorted(v) for k,v in impact.items()},
                 priority=[r for r in rows if not r['issues']],
                 unresolved=[r for r in rows if not r['law']])
